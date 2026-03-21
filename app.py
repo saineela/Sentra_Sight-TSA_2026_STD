@@ -30,7 +30,7 @@ app_state={ # All states of the app controlled and intialized from here, the boo
     'frame_lock': threading.Lock(),
 
     # Continuous Recording states
-    'seg_recording': False,
+    'seg_rec': False,
     'seg_writer': None,
     'seg_start_time': None,
     'seg_path': None,
@@ -38,16 +38,16 @@ app_state={ # All states of the app controlled and intialized from here, the boo
 
     # Emergency recording states
     'emergency_history': [],
-    'emergency_recording': False,
+    'emergency_rec': False,
     'emergency_video_writer': None,
     'emergency_video_path': None,
     'emergency_start_time': None,
 
     # Manual Recording states
-    'is_recording': False,
-    'current_recording': None,
-    'recording_start_time': None,
-    'recordings': [],
+    'is_rec': False,
+    'current_rec': None,
+    'rec_start_time': None,
+    'rec': [],
 }
 
 pre_event_buffer=deque(maxlen=PRE_EVENT_BUFFER_SIZE)
