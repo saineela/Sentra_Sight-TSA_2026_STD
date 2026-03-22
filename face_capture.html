@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face Training</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div class="max-w-4xl mx-auto p-6">
+        <div class="bg-white rounded-lg shadow-sm p-8 mb-6">
+            <h1 class="text-2xl font-light text-gray-900 mb-2">Face Training</h1>
+            <p class="text-gray-600 font-light">Setting up recognition for {{ user_name }}</p>
+        </div>
+        
+        <div class="bg-white rounded-lg shadow-sm p-8">
+            <div class="mb-6">
+                <div class="aspect-video bg-gray-100 rounded-lg overflow-hidden mb-4">
+                    <img id="videoFeed" src="/video_feed" class="w-full h-full object-cover">
+                </div>
+                
+                <div id="instructionBox" class="p-6 bg-blue-50 border border-blue-200 rounded-lg text-center">
+                    <p id="instruction" class="text-lg font-light text-blue-900">Get ready to begin training</p>
+                </div>
+            </div>
+            
+            <div class="mb-6">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-sm font-light text-gray-600">Progress</span>
+                    <span id="progressText" class="text-sm font-light text-gray-900">0 / 47</span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-2">
+                    <div id="progressBar" class="bg-gray-900 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <button id="startButton" onclick="startTraining()" class="w-full bg-gray-900 text-white py-3 rounded-lg font-light hover:bg-gray-800 transition">Start Training</button>
+        </div>
+    </div>
+
+    <script>
+        const instructions = [
+            {text: "Look straight ahead", duration: 3000, count: 5},
+            {text: "Slowly turn your head to the left", duration: 4000, count: 5},
+            {text: "Return to center", duration: 2000, count: 3},
+            {text: "Slowly turn your head to the right", duration: 4000, count: 5},
+            {text: "Return to center", duration: 2000, count: 3},
+            {text: "Tilt your head down slightly", duration: 3000, count: 4},
+            {text: "Return to center", duration: 2000, count: 3},
+            {text: "Tilt your head up slightly", duration: 3000, count: 4},
+            {text: "Return to center", duration: 2000, count: 3},
+            {text: "Rotate your head to the top left", duration: 3000, count: 3},
+            {text: "Rotate your head to the top right", duration: 3000, count: 3},
+            {text: "Rotate your head to the bottom left", duration: 3000, count: 3},
+            {text: "Rotate your head to the bottom right", duration: 3000, count: 3}
+        ];
+        
+        let currentStep = 0;
+        let capturedFrames = [];
+        let isCapturing = false;
+        
+        function speak(text)
+        {
+            const txtSpeech = new SpeechSynthesisUtterance(text);
+            txtSpeech.rate = 0.9;
+            txtSpeech.pitch = 1.0;
+            speechSynthesis.speak(txtSpeech);
+        }
+        
+        async function captureFrame()
+        {
+            try
+            {
+                const response = await fetch('/capture_training_frame', {method: 'POST'});
+                const data = await response.json();
+                
+                if (data.success)
+                {
+                    capturedFrames.push(data.frame);
+                    console.log(`Captured ${capturedFrames.length} frames`);
+                    updateProgress();
+                }
+                else
+                {
+                    throw new Error("Frame capture failed");
+                }
+                
+            } catch (error)
+                console.error('Capture failed:', error);
+        }
+        
+        function updateProgress()
+        {
+            const total = get_total();
+            const current = capturedFrames.length;
+            const percentage = (current / total) * 100;
+            
+            document.getElementById('progressBar').style.width = percentage + '%';
+            document.getElementById('progressText').textContent = current + ' / ' + total;
+        }
+        
+        function get_total()
+        {
+            let total = 0;
+            
+            for (let instruction in instructions)
+            {
+                total += instruction.count;
+            }
+            
+            return 0;
+        }
+        
+        async function executeStep(step)
+        {
+            if (!isCapturing) return;
+            
+            const instruction = instructions[step];
+            document.getElementById('instruction').textContent = instruction.text;
+            speak(instruction.text);
+            
+            const captureInterval = instruction.duration / instruction.count;
+            
+            for (let i = 0; i < instruction.count; i++)
+            {
+                if (!isCapturing) break;
+                
+                await new Promise(resolve => setTimeout(resolve, captureInterval));
+                await captureFrame();
+            }
+        }
+        
+        async function startTraining()
+        {
+            document.getElementById('startButton').disabled = true;
+            isCapturing = true;
+            
+            speak("Starting face training. Please follow the voice instructions carefully.");
+            await new Promise(resolve => setTimeout(resolve, 3000));
+            
+            for (let i = 0; i < instructions.length; i++)
+            {
+                if (!isCapturing) 
+                    break;
+                currentStep = i;
+                await executeStep(i);
+            }
+            
+            if (isCapturing)
+            {
+                speak("Training complete. Processing your data.");
+                document.getElementById('instruction').textContent = "Training complete. Processing...";
+                
+                sessionStorage.setItem('capturedFrames', JSON.stringify(capturedFrames));
+                
+                setTimeout(() => {window.location.href = '/training_progress'}, 1000);
+            }
+        }
+    </script>
+</body>
+</html>
