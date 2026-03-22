@@ -5,6 +5,8 @@ import numpy as np
 from typing import Dict, List, Optional, Tuple
 import time
 import mediapipe as mp
+from mediapipe.tasks import python
+from mediapipe.tasks.python import vision
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 class VisHelper:
@@ -188,7 +190,7 @@ class VisHelper:
             'threat_level': 'none'
         }
     
-    def check_servers(self) -> Tuple[bool, bool]:
+    def ping_server(self) -> Tuple[bool, bool]:
         face_ok=False
         vision_ok=False
         try:
@@ -205,67 +207,76 @@ class VisHelper:
 
 
 class HandDetector:
-    def __init__(self, min_detection_confidence=0.6, min_tracking_confidence=0.6):
-        self.mp_hands_module=mp.solutions.hands
-        self.hands=self.mp_hands_module.Hands(
-            static_image_mode=False,
-            max_num_hands=2,
-            min_detection_confidence=min_detection_confidence,
-            min_tracking_confidence=min_tracking_confidence
+    def __init__(self, model_path="hand_landmarker.task"):
+        base_options = python.BaseOptions(model_asset_path=model_path)
+
+        options = vision.HandLandmarkerOptions(
+            base_options=base_options,
+            num_hands=2,
+            min_hand_detection_confidence=0.6,
+            min_tracking_confidence=0.6,
+            running_mode=vision.RunningMode.IMAGE
         )
-        self.palm_history=[]
-        self.detection_threshold=4  # require strong consistency
+
+        self.landmarker = vision.HandLandmarker.create_from_options(options)
+
+        self.palm_history = []
+        self.detection_threshold = 4
 
     def hand_raised(self, frame) -> bool:
-        rgb_frame=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        results=self.hands.process(rgb_frame)
-        hand_detected=False
-        if results.multi_hand_landmarks and results.multi_handedness:
-            for hand_landmarks, handedness in zip(
-                results.multi_hand_landmarks,
-                results.multi_handedness
-            ):
-                label=handedness.classification[0].label
-                if self._is_open_palm(hand_landmarks, label):
-                    # Check that hand is actually raised (above wrist)
-                    wrist=hand_landmarks.landmark[self.mp_hands_module.HandLandmark.WRIST]
-                    middle_tip=hand_landmarks.landmark[self.mp_hands_module.HandLandmark.MIDDLE_FINGER_TIP]
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+        mp_image = mp.Image(
+            image_format=mp.ImageFormat.SRGB,
+            data=rgb
+        )
+
+        result = self.landmarker.detect(mp_image)
+
+        hand_detected = False
+
+        if result.hand_landmarks and result.handedness:
+            for landmarks, handedness in zip(result.hand_landmarks, result.handedness):
+                label = handedness[0].category_name
+
+                if self._is_open_palm(landmarks, label):
+                    wrist = landmarks[0]
+                    middle_tip = landmarks[12]
+
                     if middle_tip.y < wrist.y:
-                        hand_detected=True
+                        hand_detected = True
                         break
 
-        # Smoothen detection
-        self.palm_history.append(1 if hand_detected else 0)
-        if len(self.palm_history) > 6:
+        self.palm_history.append(1 if hand_detected else 0) # We maintain a history of the last 6 frames to smooth out the detection. If we have a hand detected in at least 4 out of the last 6 frames -     
+        if len(self.palm_history) > 6:                      # (Continued)- we consider it a valid hand raise. This helps reduce false positives from momentary misdetections or noise in the hand tracking.
             self.palm_history.pop(0)
+
         return sum(self.palm_history) >= self.detection_threshold
 
-    def _is_open_palm(self, hand_landmarks, hand_label):
-        lm=hand_landmarks.landmark
-        H=self.mp_hands_module.HandLandmark
-        fingers_extended=0
+    def _is_open_palm(self, landmarks, label):
+        fingers_extended = 0
 
-        # Thumb logic (left/right hand have opposite thumb directions). For right hand, Thumb is extended if tip is to the left of IP joint. For left hand, Thumb is extended if tip is to the right of IP joint.
-        if hand_label == "Right":
-            if lm[H.THUMB_TIP].x < lm[H.THUMB_IP].x:
+        # Thumb
+        if label == "Right":
+            if landmarks[4].x < landmarks[3].x:
                 fingers_extended += 1
         else:
-            if lm[H.THUMB_TIP].x > lm[H.THUMB_IP].x:
+            if landmarks[4].x > landmarks[3].x:
                 fingers_extended += 1
 
-        # Other fingers configured the same for both hands: if tip is above PIP joint, it's considered extended.
-        fingers=[
-            (H.INDEX_FINGER_TIP, H.INDEX_FINGER_PIP),
-            (H.MIDDLE_FINGER_TIP, H.MIDDLE_FINGER_PIP),
-            (H.RING_FINGER_TIP, H.RING_FINGER_PIP),
-            (H.PINKY_TIP, H.PINKY_PIP),
+        # Other fingers
+        fingers = [
+            (8, 6),   # index
+            (12, 10), # middle
+            (16, 14), # ring
+            (20, 18)  # pinky
         ]
 
         for tip, pip in fingers:
-            if lm[tip].y < lm[pip].y:
+            if landmarks[tip].y < landmarks[pip].y:
                 fingers_extended += 1
-        return fingers_extended >= 4
 
+        return fingers_extended >= 4
 
 class ThreatMon: # This class manages the state and timing of alerts for strangers and weapons, as well as the emergency mode triggered by hand-raise. It ensures that alerts are not spammed and that the emergency mode has a countdown before it can be reset.
     def __init__(self):
