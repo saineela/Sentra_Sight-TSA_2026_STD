@@ -47,7 +47,7 @@ app_state={ # All states of the app controlled and intialized from here, the boo
     'is_rec': False,
     'current_rec': None,
     'rec_start_time': None,
-    'rec': [],
+    'recs': [],
 }
 
 pre_event_buffer=deque(maxlen=PRE_EVENT_BUFFER_SIZE)
@@ -216,18 +216,15 @@ def start_emergency_rec(): # Emergency Recording prcoess, triggered by weapon de
     filename=f"recordings/emergency_{datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4"
     writer=cv2.VideoWriter(filename, cv2.VideoWriter_fourcc(*'mp4v'), float(FRAME_RATE), (640, 480))
 
+    if not writer.isOpened():
+        print(f"Failed to open emergency writer: {filename}")
+        return
+
     with pre_event_lock:
-        buffered_frames=list(pre_event_buffer)
+        for bf in pre_event_buffer:
+            writer.write(bf)
 
-    for bf in buffered_frames:
-        writer.write(bf)
-
-    app_state.update({
-        'emergency_rec': True,
-        'emergency_video_writer': writer,
-        'emergency_video_path': filename,
-        'emergency_start_time': datetime.now(),
-    })
+    app_state.update({'emergency_rec': True,'emergency_video_writer': writer,'emergency_video_path': filename,'emergency_start_time': datetime.now(),})
 
 
 def stop_emergency_rec(reason='cancelled'): # Defaults to being cancelled, as inactive.
@@ -268,8 +265,8 @@ def main(): # The main loop that runs in the background, handling all continuous
             app_state['seg_writer'].write(frame)
 
         # Emergency recording
-        if app_state['emergency_rec'] and app_state['emergency_video_writer']:
-            app_state['emergency_video_writer'].write(frame)
+            if app_state['emergency_rec'] and app_state['emergency_video_writer'] is not None:
+                app_state['emergency_video_writer'].write(frame)
 
         # Manual recording button triggered recording
         if app_state['is_rec'] and app_state['current_rec']:
@@ -443,7 +440,7 @@ def get_seg(): # Gets the Last 20 segments for the dashboard.
 
 @app.route('/serve_video/<path:filename>')
 def serve_vid(filename):
-    path=os.path.join('recs', filename)
+    path=os.path.join('Recordings', filename)
     return (send_file(path, mimetype='video/mp4')
             if os.path.exists(path)
             else (jsonify({'error': 'Video not found'}), 404))
@@ -454,6 +451,6 @@ def ping_server():
     return jsonify({'face_server': f_ok, 'vision_server': v_ok})
 
 if __name__=='__main__':
-    os.makedirs('recs', exist_ok=True)
+    os.makedirs('Recordings', exist_ok=True)
     threading.Thread(target=main, daemon=True).start() # Running the main background worker in a seperate thread.
     app.run(host='0.0.0.0', port=5000, debug=True, threaded=True, use_reloader=False)
