@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Training Model</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen flex items-center justify-center">
+    <div class="w-full max-w-md mx-auto p-6">
+        <div class="bg-white rounded-lg shadow-sm p-8 text-center">
+            <div class="mb-8">
+                <div class="inline-flex items-center justify-center w-16 h-16 bg-gray-100 rounded-full mb-4">
+                    <svg class="animate-spin h-8 w-8 text-gray-900" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                </div>
+                <h1 class="text-2xl font-light text-gray-900 mb-2">Creating Recognition Model</h1>
+                <p id="status" class="text-gray-600 font-light">Creating Synthetic Dataset...</p>
+            </div>
+            
+            <div class="space-y-3">
+                <div id="processing" class="flex items-center justify-between p-3 bg-gray-50 rounded">
+                    <span class="text-sm font-light text-gray-700">Processing images</span>
+                    <span class="text-sm text-gray-400">⏳</span>
+                </div>
+                
+                <div id="creating" class="flex items-center justify-between p-3 bg-gray-50 rounded opacity-50">
+                    <span class="text-sm font-light text-gray-700">Creating model</span>
+                    <span class="text-sm text-gray-400">⏳</span>
+                </div>
+                
+                <div id="finalizing" class="flex items-center justify-between p-3 bg-gray-50 rounded opacity-50">
+                    <span class="text-sm font-light text-gray-700">Finalizing setup</span>
+                    <span class="text-sm text-gray-400">⏳</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+      
+      const steps = ['processing', 'creating', 'finalizing'];
+      
+        function speak(text) 
+        {
+            const txtSpeech = new SpeechSynthesisUtterance(text);
+            txtSpeech.rate = 0.9;
+            speechSynthesis.speak(txtSpeech);
+        }
+        
+        function updateStep(i, status) 
+        {
+            const step = document.getElementById(steps[i]);
+            step.classList.remove('opacity-50');
+            
+            if (status === 'complete') 
+            {
+                step.querySelector('span:last-child').textContent = '✓';
+                step.querySelector('span:last-child').classList.remove('text-gray-400');
+                step.querySelector('span:last-child').classList.add('text-green-600');
+            }
+        }
+        
+        async function processTraining() 
+        {
+            const frames = JSON.parse(sessionStorage.getItem('capturedFrames') || '[]');
+            
+            try 
+            {
+                document.getElementById('status').textContent = 'Uploading images to server...';
+                speak('Uploading images to server');
+                
+                const uploadResponse = await fetch('/upload_training_images', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({frames: frames})});
+                
+                const uploadData = await uploadResponse.json();
+                
+                if (!uploadData.success) throw new Error('Upload failed');
+                
+                updateStep(0, 'complete');
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                
+                
+                document.getElementById('status').textContent = 'Training your face recognition model...';
+                speak('Training your face recognition model. This may take a minute.');
+                
+                const trainResponse = await fetch('/train_model', {method: 'POST', headers: {'Content-Type': 'application/json'}});
+                
+                const trainData = await trainResponse.json();
+                
+                if (!trainData.success) 
+                {
+                  console.warn('Retrying training')
+                  
+                  const retry = await trainResponse.json();
+                  if (!retry.success) 
+                  {
+                    throw new Error('Training failed, exiting');
+                  }
+                }
+                
+                updateStep(1, 'complete');
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                
+                
+                document.getElementById('status').textContent = 'Finalizing setup...';
+                updateStep(2, 'complete');
+                
+                await new Promise(resolve => setTimeout(resolve, 1500));
+                
+                speak('Setup complete. Moving to dashboard. Advisor, please step out of camera view.');
+                
+                setTimeout(() => {window.location.href = '/dashboard';}, 3000);
+                
+            } catch (error) 
+            {
+                document.getElementById('status').textContent = 'Training failed. Please try again.';
+                speak('Training failed. Please try again.');
+            }
+        }
+        
+        window.onload = () => 
+        {
+            speak('Processing your training data');
+            processTraining();
+        };
+    </script>
+</body>
+</html>
