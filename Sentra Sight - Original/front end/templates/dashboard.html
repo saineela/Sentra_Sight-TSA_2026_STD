@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SentraSight</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    
+    <div id="emergencyOverlay" class="hidden fixed inset-0 bg-red-600 z-50 flex items-center justify-center">
+        <div class="text-center text-white p-8">
+            <div class="mb-6">
+                <svg class="w-24 h-24 mx-auto animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                </svg>
+            </div>
+            <h1 class="text-4xl font-light mb-4">EMERGENCY</h1>
+            <p class="text-2xl font-light mb-8" id="emergencyMessage">DANGER DETECTED</p>
+            <p class="text-xl font-light mb-4">Calling 911 in <span id="countdown" class="font-bold text-3xl">10</span> seconds</p>
+            <p class="text-lg font-light">Raise your hand to cancel</p>
+            <div id="handStatus" class="mt-6 text-xl">
+                <span class="opacity-50">Hand not detected</span>
+            </div>
+        </div>
+    </div>
+    
+    <div id="videoModal" class="hidden fixed inset-0 bg-black bg-opacity-75 z-40 flex items-center justify-center p-6">
+        <div class="bg-white rounded-lg shadow-lg max-w-4xl w-full p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-light text-gray-900">Emergency Recording</h2>
+                <button onclick="closeVideoModal()" class="text-gray-400 hover:text-gray-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            
+            <div class="mb-4">
+                <video id="videoPlayer" controls class="w-full rounded bg-black">
+                    <source id="videoSource" src="" type="video/mp4">
+                </video>
+            </div>
+            
+            <div class="space-y-3">
+                <div>
+                    <div class="text-sm font-light text-gray-500">Time</div>
+                    <div id="modalTime" class="text-gray-900 font-light"></div>
+                </div>
+                <div>
+                    <div class="text-sm font-light text-gray-500">Description</div>
+                    <div id="modalDescription" class="text-gray-900 font-light"></div>
+                </div>
+                <div>
+                    <div class="text-sm font-light text-gray-500">AI Summary</div>
+                    <div id="modalSummary" class="text-gray-900 font-light italic"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="flex min-h-screen">
+        
+        <div class="w-64 bg-white shadow-sm border-r border-gray-200 p-6">
+            <h1 class="text-xl font-light text-gray-900 mb-8">Vision Assistant</h1>
+            
+            <div class="space-y-6">
+                <div>
+                    <div class="text-sm font-light text-gray-500 mb-2">Face Count</div>
+                    <div id="faceCount" class="text-3xl font-light text-gray-900">0</div>
+                </div>
+                
+                <div class="pt-4 border-t border-gray-200">
+                    <div class="text-sm font-light text-gray-500 mb-2">Hand Raised</div>
+                    <div id="handIndicator" class="flex items-center space-x-2">
+                        <div class="w-3 h-3 rounded-full bg-gray-300"></div>
+                        <span class="text-sm font-light text-gray-600">No</span>
+                    </div>
+                </div>
+                
+                <div class="pt-4 border-t border-gray-200">
+                    <div class="text-sm font-light text-gray-500 mb-2">Status</div>
+                    <div id="statusIndicator" class="flex items-center space-x-2">
+                        <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                        <span class="text-sm font-light text-gray-600">Monitoring</span>
+                    </div>
+                </div>
+                
+                <div class="pt-4 border-t border-gray-200">
+                    <div class="text-sm font-light text-gray-500 mb-2">Recognition</div>
+                    <div id="lastRecognition" class="text-sm font-light text-gray-900">Waiting...</div>
+                </div>
+                
+                <div class="pt-4 border-t border-gray-200">
+                    <button id="recordButton" onclick="toggleRecording()"
+                            class="w-full bg-gray-900 text-white py-2 px-4 rounded text-sm font-light hover:bg-gray-800 transition flex items-center justify-center space-x-2">
+                        <div id="recordDot" class="w-3 h-3 rounded-full bg-white hidden"></div>
+                        <span id="recordText">Start Recording</span>
+                    </button>
+                </div>
+                
+                <div class="pt-4 border-t border-gray-200">
+                    <button onclick="toggleApiKeyInput()" class="text-xs font-light text-gray-500 hover:text-gray-700">
+                        Configure Gemini API
+                    </button>
+                    <div id="apiKeyInput" class="hidden mt-2">
+                        <input type="password" id="apiKeyField" placeholder="Enter API key"
+                               class="w-full px-2 py-1 text-xs border border-gray-200 rounded focus:outline-none focus:border-gray-400">
+                        <button onclick="saveApiKey()" class="mt-1 w-full bg-gray-200 text-gray-700 py-1 px-2 rounded text-xs font-light hover:bg-gray-300">
+                            Save
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="flex-1 p-6">
+            <div class="max-w-6xl mx-auto">
+                
+                <div class="bg-white rounded-lg shadow-sm overflow-hidden mb-6">
+                    <div class="aspect-video bg-gray-900">
+                        <img id="videoFeed" src="/video_feed" class="w-full h-full object-cover">
+                    </div>
+                </div>
+                
+                <div id="alertBox" class="hidden bg-yellow-50 border border-yellow-200 rounded-lg p-6 mb-6">
+                    <div class="flex items-start space-x-3">
+                        <svg class="w-6 h-6 text-yellow-600 flex-shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        </svg>
+                        <div>
+                            <h3 class="font-light text-yellow-900 text-lg mb-1">Alert</h3>
+                            <p id="alertMessage" class="font-light text-yellow-800"></p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-6">
+                    <div class="bg-white rounded-lg shadow-sm p-6">
+                        <h2 class="text-lg font-light text-gray-900 mb-4">Recent Activity</h2>
+                        <div id="activityLog" class="space-y-2 text-sm font-light text-gray-600">
+                            <div class="text-gray-400">No activity yet</div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-white rounded-lg shadow-sm p-6">
+                        <h2 class="text-lg font-light text-gray-900 mb-4">Emergency History</h2>
+                        <div id="emergencyList" class="space-y-3">
+                            <div class="text-gray-400 text-sm font-light">No emergencies recorded</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let lastAlert = '';
+        let activityLog = [];
+        let lastSpokenAlert = '';
+        let isRecording = false;
+        
+        function speak(text, interrupt = false) {
+            if (interrupt) {
+                speechSynthesis.cancel();
+            }
+            
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 0.95;
+            utterance.pitch = 1.0;
+            utterance.volume = 1.0;
+            speechSynthesis.speak(utterance);
+        }
+        
+        async function toggleRecording() {
+            const button = document.getElementById('recordButton');
+            const dot = document.getElementById('recordDot');
+            const text = document.getElementById('recordText');
+            
+            if (!isRecording) {
+                try {
+                    const response = await fetch('/start_recording', { method: 'POST' });
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        isRecording = true;
+                        button.className = 'w-full bg-red-600 text-white py-2 px-4 rounded text-sm font-light hover:bg-red-700 transition flex items-center justify-center space-x-2';
+                        dot.classList.remove('hidden');
+                        dot.className = 'w-3 h-3 rounded-full bg-white animate-pulse';
+                        text.textContent = 'Stop Recording';
+                        speak('Recording started');
+                        addToLog('Recording started', 'info');
+                    }
+                } catch (error) {
+                    console.error('Failed to start recording:', error);
+                }
+            } else {
+                try {
+                    const response = await fetch('/stop_recording', { method: 'POST' });
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        isRecording = false;
+                        button.className = 'w-full bg-gray-900 text-white py-2 px-4 rounded text-sm font-light hover:bg-gray-800 transition flex items-center justify-center space-x-2';
+                        dot.classList.add('hidden');
+                        text.textContent = 'Start Recording';
+                        speak('Recording stopped');
+                        addToLog('Recording saved', 'info');
+                    }
+                } catch (error) {
+                    console.error('Failed to stop recording:', error);
+                }
+            }
+        }
+        
+        function addToLog(message, type = 'info') {
+            const now = new Date().toLocaleTimeString();
+            activityLog.unshift({time: now, message: message, type: type});
+            
+            if (activityLog.length > 10) {
+                activityLog = activityLog.slice(0, 10);
+            }
+            
+            updateActivityLog();
+        }
+        
+        function updateActivityLog() {
+            const logContainer = document.getElementById('activityLog');
+            
+            if (activityLog.length === 0) {
+                logContainer.innerHTML = '<div class="text-gray-400">No activity yet</div>';
+                return;
+            }
+            
+            const html = activityLog.map(item => {
+                const colorClass = item.type === 'danger' ? 'text-red-600' : 
+                                   item.type === 'warning' ? 'text-yellow-600' : 
+                                   'text-gray-600';
+                return `<div class="${colorClass}">${item.time} - ${item.message}</div>`;
+            }).join('');
+            
+            logContainer.innerHTML = html;
+        }
+        
+        function updateEmergencyHistory(emergencies) {
+            const container = document.getElementById('emergencyList');
+            
+            if (!emergencies || emergencies.length === 0) {
+                container.innerHTML = '<div class="text-gray-400 text-sm font-light">No emergencies recorded</div>';
+                return;
+            }
+            
+            const html = emergencies.map((item, index) => {
+                const iconColor = item.type === 'weapon' ? 'text-red-600' : 'text-yellow-600';
+                const bgColor = item.type === 'weapon' ? 'bg-red-50' : 'bg-yellow-50';
+                const hasVideo = item.video_path ? true : false;
+                const cursorClass = hasVideo ? 'cursor-pointer hover:shadow-md' : '';
+                const onclick = hasVideo ? `onclick="openVideoModal(${index})"` : '';
+                
+                return `
+                    <div class="${bgColor} rounded p-3 transition ${cursorClass}" ${onclick}>
+                        <div class="flex items-start space-x-2">
+                            <svg class="w-4 h-4 ${iconColor} flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                            </svg>
+                            <div class="flex-1">
+                                <div class="flex items-center justify-between">
+                                    <div class="text-xs font-light text-gray-500">${item.time}</div>
+                                    ${hasVideo ? '<svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>' : ''}
+                                </div>
+                                <div class="text-sm font-light text-gray-900">${item.description}</div>
+                                ${item.summary ? `<div class="text-xs font-light text-gray-600 italic mt-1">${item.summary}</div>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+            container.innerHTML = html;
+        }
+        
+        let currentEmergencies = [];
+        
+        function openVideoModal(index) {
+            const emergency = currentEmergencies[index];
+            if (!emergency || !emergency.video_path) return;
+            
+            const filename = emergency.video_path.split('/').pop();
+            document.getElementById('videoSource').src = `/serve_video/${filename}`;
+            document.getElementById('videoPlayer').load();
+            
+            document.getElementById('modalTime').textContent = emergency.time;
+            document.getElementById('modalDescription').textContent = emergency.description;
+            document.getElementById('modalSummary').textContent = emergency.summary || 'Generating summary...';
+            
+            document.getElementById('videoModal').classList.remove('hidden');
+        }
+        
+        function closeVideoModal() {
+            document.getElementById('videoModal').classList.add('hidden');
+            document.getElementById('videoPlayer').pause();
+        }
+        
+        function toggleApiKeyInput() {
+            const input = document.getElementById('apiKeyInput');
+            input.classList.toggle('hidden');
+        }
+        
+        async function saveApiKey() {
+            const apiKey = document.getElementById('apiKeyField').value;
+            
+            if (!apiKey) {
+                alert('Please enter an API key');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/set_api_key', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({api_key: apiKey})
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    alert('API key saved successfully');
+                    document.getElementById('apiKeyInput').classList.add('hidden');
+                    document.getElementById('apiKeyField').value = '';
+                }
+            } catch (error) {
+                alert('Failed to save API key');
+            }
+        }
+        
+        async function updateState() {
+            try {
+                const response = await fetch('/get_state');
+                const data = await response.json();
+                
+                document.getElementById('faceCount').textContent = data.face_count || 0;
+                
+                if (data.hand_raised) {
+                    document.getElementById('handIndicator').innerHTML = `
+                        <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                        <span class="text-sm font-light text-green-600">Yes</span>
+                    `;
+                } else {
+                    document.getElementById('handIndicator').innerHTML = `
+                        <div class="w-3 h-3 rounded-full bg-gray-300"></div>
+                        <span class="text-sm font-light text-gray-600">No</span>
+                    `;
+                }
+                
+                if (data.last_recognition) {
+                    const rec = data.last_recognition;
+                    if (rec.is_known) {
+                        document.getElementById('lastRecognition').textContent = `${rec.name} (${(rec.confidence * 100).toFixed(0)}%)`;
+                        document.getElementById('lastRecognition').className = 'text-sm font-light text-green-600';
+                    } else {
+                        document.getElementById('lastRecognition').textContent = 'Stranger detected';
+                        document.getElementById('lastRecognition').className = 'text-sm font-light text-yellow-600';
+                    }
+                }
+                
+                if (data.emergency_history && data.emergency_history.length > 0) {
+                    currentEmergencies = data.emergency_history;
+                    updateEmergencyHistory(data.emergency_history);
+                }
+                
+                if (data.emergency_active) {
+                    document.getElementById('emergencyOverlay').classList.remove('hidden');
+                    document.getElementById('countdown').textContent = data.emergency_countdown;
+                    
+                    if (data.hand_raised) {
+                        document.getElementById('handStatus').innerHTML = `
+                            <span class="text-green-300">✋ Hand detected - Cancelling</span>
+                        `;
+                    } else {
+                        document.getElementById('handStatus').innerHTML = `
+                            <span class="opacity-50">✋ Hand not detected</span>
+                        `;
+                    }
+                    
+                    if (data.emergency_countdown === 0) {
+                        speak('Emergency services contacted', true);
+                        addToLog('Emergency call placed to 911', 'danger');
+                    }
+                } else {
+                    document.getElementById('emergencyOverlay').classList.add('hidden');
+                }
+                
+                if (data.current_alert && data.current_alert !== lastAlert) {
+                    lastAlert = data.current_alert;
+                    
+                    document.getElementById('alertBox').classList.remove('hidden');
+                    document.getElementById('alertMessage').textContent = data.current_alert;
+                    
+                    if (data.current_alert.includes('DANGER')) {
+                        document.getElementById('alertBox').className = 'bg-red-50 border border-red-200 rounded-lg p-6 mb-6';
+                        document.getElementById('emergencyMessage').textContent = data.current_alert;
+                        
+                        if (lastSpokenAlert !== data.current_alert) {
+                            speak(data.current_alert, true);
+                            lastSpokenAlert = data.current_alert;
+                        }
+                        
+                        addToLog(data.current_alert, 'danger');
+                    } else {
+                        document.getElementById('alertBox').className = 'bg-yellow-50 border border-yellow-200 rounded-lg p-6 mb-6';
+                        
+                        if (lastSpokenAlert !== data.current_alert) {
+                            speak(data.current_alert);
+                            lastSpokenAlert = data.current_alert;
+                        }
+                        
+                        addToLog(data.current_alert, 'warning');
+                    }
+                    
+                    setTimeout(() => {
+                        if (!data.current_alert.includes('DANGER')) {
+                            document.getElementById('alertBox').classList.add('hidden');
+                        }
+                    }, 5000);
+                } else if (!data.current_alert) {
+                    lastAlert = '';
+                }
+                
+            } catch (error) {
+                console.error('State update failed:', error);
+            }
+        }
+        
+        speak('Setup complete. Vision assistant is now active.');
+        addToLog('Vision assistant activated', 'info');
+        
+        setInterval(updateState, 1000);
+    </script>
+</body>
+</html>
